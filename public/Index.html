@@ -149,11 +149,20 @@ body.capturing main input::placeholder{color:transparent}
 body.capturing td.csel{box-shadow:none;outline:none}
 body.capturing main{max-width:none}
 /* ---------- multi-cell select / copy / paste ---------- */
-td.csel{box-shadow:inset 0 0 0 9999px rgba(30,127,92,.22);outline:1px solid var(--gS);outline-offset:-1px}
+td.csel{box-shadow:inset 0 0 0 9999px rgba(30,127,92,.16)}
+section[data-sec] td:focus-within{outline:2px solid #1e7f5c;outline-offset:-2px}
+section[data-sec] td input:focus,section[data-sec] td select:focus,section[data-sec] td textarea:focus{outline:none}
+#mcBox,#mcAnts{position:fixed;pointer-events:none;z-index:40;display:none;box-sizing:border-box}
+#mcBox{border:2px solid #1e7f5c}
+#mcAnts{background-image:linear-gradient(90deg,#1e7f5c 50%,transparent 50%),linear-gradient(90deg,#1e7f5c 50%,transparent 50%),linear-gradient(0deg,#1e7f5c 50%,transparent 50%),linear-gradient(0deg,#1e7f5c 50%,transparent 50%);
+  background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-size:8px 2px,8px 2px,2px 8px,2px 8px;background-position:0 0,0 100%,0 0,100% 0;animation:mcAnts .6s linear infinite}
+@keyframes mcAnts{to{background-position:8px 0,-8px 100%,0 -8px,100% 8px}}
+body.capturing #mcBox,body.capturing #mcAnts{display:none!important}
+body.capturing section[data-sec] td:focus-within{outline:none}
 body.selecting{-webkit-user-select:none;user-select:none;cursor:cell}
 body.selecting td input,body.selecting td textarea,body.selecting td select{pointer-events:none}
 section[data-sec] th:not(.x){cursor:cell}
-@media print{td.csel{box-shadow:none;outline:none}}
+@media print{td.csel{box-shadow:none;outline:none}#mcBox,#mcAnts{display:none!important}section[data-sec] td:focus-within{outline:none}}
 
 /* ---------- bold framed KPI cards ---------- */
 section.card{border:2px solid var(--cb);border-top:5px solid var(--cb);border-radius:10px;box-shadow:0 3px 10px var(--cbs);padding:12px 16px 14px}
@@ -559,15 +568,10 @@ async function removeDays(list){for(const d of list){for(const p of[...(S.pdfs[d
   if(!S.days[S.cur]){const ds=dates();S.cur=ds.filter(d=>d<list[0]).pop()||ds[0]}}
 async function actDelDay(){if(!await confirmBox(T("delDayQ",{d:fmtDayLong(S.cur)}),T("del"),true))return;await snapshot("v_del");await removeDays([S.cur]);persist();render();toast(T("deleted"))}
 async function actDelMonth(){const m=monthOf(S.cur),list=daysOf(m);if(!await confirmBox(T("delMonthQ",{m:fmtMonth(m),n:list.length}),T("del"),true))return;await snapshot("v_del");await removeDays(list);persist();render();toast(T("deleted"))}
+/* đổi ngày ở ô "Ngày báo cáo": ngày đã có dữ liệu → mở ngày đó; chưa có → tạo báo cáo mới. Không bao giờ chuyển/ghi đè báo cáo đang mở (tránh mất dữ liệu) */
 async function renameDay(nd){const od=S.cur;if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)||nd===od){render();return}
-  if(S.days[nd]){if(await confirmBox(T("dayExists",{d:fmtDayLong(nd)}),T("go")))goDay(nd);else render();return}
-  {const L=lang==="ko"?0:lang==="vi"?1:2,tx=a=>a[L],a=fmtDayLong(od),b=fmtDayLong(nd);
-   const q=await modal({title:tx(["보고일자 변경","Đổi ngày báo cáo","Change report date"]),width:520,
-     body:`<div class="note" style="margin:0 0 6px;font-size:14px;line-height:1.6">${esc(tx([`현재 보고서는 ${a} 입니다.`,`Báo cáo đang mở là ngày ${a}.`,`The open report is ${a}.`]))}<br><b>${esc(tx([`${b} 보고서를 새로 만들까요?`,`Bạn muốn TẠO BÁO CÁO MỚI cho ngày ${b}?`,`Create a NEW report for ${b}?`]))}</b><br><span style="color:#c0392b">${esc(tx([`「날짜만 변경」을 누르면 ${a} 보고서가 ${b}(으)로 옮겨지고 ${a}는 사라집니다.`,`Nếu chọn "Chỉ đổi ngày", toàn bộ báo cáo ${a} sẽ chuyển sang ${b} và ngày ${a} sẽ KHÔNG CÒN.`,`"Only change date" moves the whole ${a} report to ${b}; ${a} will no longer exist.`]))}</span></div>`,
-     actions:[{v:"no",label:T("cancel")},{v:"mv",label:tx(["날짜만 변경","Chỉ đổi ngày","Only change date"])},{v:"new",label:tx(["새 보고서 만들기","Tạo báo cáo mới","Create new report"]),cls:"pri"}]});
-   if(q.v==="new"){S.days[nd]=makeDay(nd,"template");S.cur=nd;tab="r";persist();render();toast(T("created",{d:b}),"ok");return}
-   if(q.v!=="mv"){render();return}}
-  S.days[nd]=S.days[od];delete S.days[od];if(S.pdfs[od]){S.pdfs[nd]=S.pdfs[od];delete S.pdfs[od]}if(S.photos[od]){S.photos[nd]=S.photos[od];delete S.photos[od]}S.cur=nd;persist();render();toast(T("renamed",{d:fmtDayLong(nd)}),"ok")}
+  if(S.days[nd]){goDay(nd);return}
+  S.days[nd]=makeDay(nd,"template");S.cur=nd;tab="r";persist();render();toast(T("created",{d:fmtDayLong(nd)}),"ok")}
 
 /* =====================================================================
    7. IMPORT  — MES production plan / STOP LINE report / original template / this page's export
@@ -1085,14 +1089,27 @@ function mcPos(td){
   return{s:sc.dataset.sec,r:ri-1,c,th:td.tagName==="TH"}}
 const mcEd=(s,c1,c2)=>{const o=[];SEC[s].cols.forEach((c,i)=>{if(i>=c1&&i<=c2&&c[2]!=="calc")o.push(i)});return o};
 const mcNorm=m=>({s:m.s,r1:Math.min(m.r1,m.r2),r2:Math.max(m.r1,m.r2),c1:Math.min(m.c1,m.c2),c2:Math.max(m.c1,m.c2)});
-function mcClearSel(){MC.sel=null;document.querySelectorAll("td.csel").forEach(x=>x.classList.remove("csel"))}
+function mcClearSel(){MC.sel=null;document.querySelectorAll("td.csel").forEach(x=>x.classList.remove("csel"));mcDraw()}
 function mcApplySel(){
   document.querySelectorAll("td.csel").forEach(x=>x.classList.remove("csel"));
   if(!MC.sel)return;
   const sc=document.querySelector(`section[data-sec="${MC.sel.s}"]`);if(!sc){MC.sel=null;return}
   const n=mcNorm(MC.sel),trs=[...sc.querySelector("table").rows],last=Math.min(n.r2,(rows(n.s)||[]).length-1);
   if(last<n.r1){MC.sel=null;return}
-  for(let r=n.r1;r<=last;r++){const tr=trs[r+1];if(!tr)continue;for(let c=n.c1;c<=n.c2;c++){const td=tr.cells[c];if(td)td.classList.add("csel")}}}
+  for(let r=n.r1;r<=last;r++){const tr=trs[r+1];if(!tr)continue;for(let c=n.c1;c<=n.c2;c++){const td=tr.cells[c];if(td)td.classList.add("csel")}}
+  mcDraw()}
+/* viền đậm quanh vùng chọn + viền nhấp nháy quanh vùng vừa copy (như Excel) */
+function mcRect(m){if(!m)return null;const sc=document.querySelector(`section[data-sec="${m.s}"]`);if(!sc)return null;
+  const n=mcNorm(m),trs=[...sc.querySelector("table").rows],last=Math.min(n.r2,(rows(n.s)||[]).length-1);if(last<n.r1)return null;
+  const a=trs[n.r1+1]&&trs[n.r1+1].cells[n.c1],b=trs[last+1]&&trs[last+1].cells[n.c2];if(!a||!b)return null;
+  const A=a.getBoundingClientRect(),B=b.getBoundingClientRect(),V=(sc.querySelector(".sc")||sc).getBoundingClientRect();
+  const R={l:Math.max(Math.min(A.left,B.left),V.left),t:Math.max(Math.min(A.top,B.top),V.top),r:Math.min(Math.max(A.right,B.right),V.right),b:Math.min(Math.max(A.bottom,B.bottom),V.bottom)};
+  return R.r>R.l&&R.b>R.t?R:null}
+function mcOv(id){let e=document.getElementById(id);if(!e){e=document.createElement("div");e.id=id;document.body.appendChild(e)}return e}
+function mcDraw(){const put=(id,m)=>{const e=mcOv(id),R=m&&!mcOff()?mcRect(m):null;if(!R){e.style.display="none";return}
+    Object.assign(e.style,{display:"block",left:(R.l-1)+"px",top:(R.t-1)+"px",width:(R.r-R.l+2)+"px",height:(R.b-R.t+2)+"px"})};
+  put("mcBox",MC.sel);put("mcAnts",MC.copy&&MC.copy.cur===S.cur&&MC.copy.tab===tab?MC.copy:null)}
+window.addEventListener("scroll",()=>requestAnimationFrame(mcDraw),true);window.addEventListener("resize",()=>requestAnimationFrame(mcDraw));
 function mcSetSel(a,b){MC.sel=mcNorm({s:a.s,r1:a.r,r2:b.r,c1:a.c,c2:b.c});mcApplySel()}
 function render(){const k=S.cur+"|"+tab;if(MC.key!==k){MC.sel=null;MC.key=k}render0();mcApplySel()}
 
@@ -1161,6 +1178,7 @@ function mcCopy(){
   const ta=document.createElement("textarea");ta.value=txt;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";
   document.body.appendChild(ta);ta.focus();ta.select();try{ok=document.execCommand("copy")}catch(x){}ta.remove();
   if(!ok&&navigator.clipboard)navigator.clipboard.writeText(txt).catch(()=>{});
+  MC.copy=Object.assign(mcNorm(MC.sel),{cur:S.cur,tab});MC.copyTxt=txt;mcDraw();
   return{r:g.length,c:nc}}
 function mcClearCells(){
   const n=mcNorm(MC.sel),R=rows(n.s),cols=SEC[n.s].cols,ed=mcEd(n.s,n.c1,n.c2);if(!ed.length)return null;
@@ -1193,12 +1211,23 @@ document.addEventListener("mousemove",e=>{
 document.addEventListener("mouseup",()=>{if(MC.drag){MC.drag=false;if(MC.range){MC.range=false;document.body.classList.remove("selecting")}}});
 document.addEventListener("selectstart",e=>{if(MC.range)e.preventDefault()});
 document.addEventListener("focusin",e=>{const d=e.target.dataset;if(MC.sel&&d&&d.s!==undefined&&!MC.drag)mcClearSel()});
-$("app").addEventListener("input",()=>{MC.undoOK=false},true);
+$("app").addEventListener("input",()=>{MC.undoOK=false;if(MC.copy){MC.copy=null;mcDraw()}},true);
 
 document.addEventListener("keydown",e=>{
   if(mcOff())return;
   const k=e.key,mod=e.ctrlKey||e.metaKey,ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
-  if(k==="Escape"&&MC.sel){mcClearSel();return}
+  if(k==="Escape"&&(MC.sel||MC.copy)){MC.copy=null;mcClearSel();return}
+  /* Ctrl+C / Ctrl+X khi đang đứng ở 1 ô (không bôi một phần chữ) → copy cả ô như Excel */
+  if(mod&&!e.shiftKey&&!MC.sel&&/^[cx]$/i.test(k)&&ae&&ae.dataset&&ae.dataset.s!==undefined&&ae.dataset.k!==undefined&&SEC[ae.dataset.s]){
+    const part=/^(INPUT|TEXTAREA)$/.test(ae.tagName)&&ae.selectionStart!==ae.selectionEnd&&!(ae.selectionStart===0&&ae.selectionEnd===ae.value.length);
+    const ci=SEC[ae.dataset.s].cols.findIndex(c=>c[0]===ae.dataset.k);
+    if(!part&&ci>=0){e.preventDefault();MC.sel={s:ae.dataset.s,r1:+ae.dataset.i,r2:+ae.dataset.i,c1:ci,c2:ci};
+      const r=mcCopy();if(r&&k.toLowerCase()==="x"){const c=mcClearCells();if(c)toast(T("mcCut",c),"ok")}else if(r)toast(T("mcCopy",r),"ok");
+      MC.sel=null;document.querySelectorAll("td.csel").forEach(x=>x.classList.remove("csel"));mcDraw();return}}
+  /* Ctrl+D: điền xuống trong vùng chọn */
+  if(mod&&!e.shiftKey&&k.toLowerCase()==="d"&&MC.sel&&!typing){e.preventDefault();const n=mcNorm(MC.sel),R=rows(n.s)||[],cols=SEC[n.s].cols,ed=mcEd(n.s,n.c1,n.c2);
+    if(n.r2>n.r1&&R[n.r1]){const top=ed.map(c=>{let v=R[n.r1][cols[c][0]];v=v==null?"":String(v);return cols[c][2]==="sel"?lab(v):v}),g=[];for(let r=n.r1+1;r<=Math.min(n.r2,R.length-1);r++)g.push(top.slice());
+      const sel=MC.sel;mcApply(n.s,n.r1+1,ed[0],g);MC.sel=sel;mcApplySel()}return}
   if(mod&&!e.shiftKey&&k.toLowerCase()==="z"&&MC.undoOK&&MC.undo){e.preventDefault();mcDoUndo();return}
   if(!MC.sel||typing)return;
   const lk=k.toLowerCase();
@@ -1215,7 +1244,8 @@ document.addEventListener("paste",e=>{
   if(!a)return;
   let grid=mcParse(text);if(!grid.length)return;
   const single=grid.length===1&&grid[0].length===1,multi=n&&(n.r2>n.r1||n.c2>n.c1);
-  if(single&&!multi&&ae&&/^(INPUT|TEXTAREA)$/.test(ae.tagName)&&!/[\r\n]/.test(text))return; // plain single value: normal paste
+  const fromCell=MC.copyTxt!=null&&text.replace(/\r?\n$/,"")===MC.copyTxt;
+  if(single&&!multi&&ae&&/^(INPUT|TEXTAREA)$/.test(ae.tagName)&&!/[\r\n]/.test(text)&&!fromCell)return; // plain single value: normal paste
   if(single&&multi){const w=mcEd(n.s,n.c1,n.c2).length;grid=Array.from({length:n.r2-n.r1+1},()=>Array(w).fill(grid[0][0]))}
   e.preventDefault();mcApply(a.s,a.r,a.c,grid)});
 
@@ -1798,7 +1828,9 @@ Object.assign(W,{trOn:["내용 자동 번역","Tự dịch nội dung","Auto-tra
 /* columns holding free text that should follow the UI language (codes, models, names are left alone) */
 const TRK={p:["rsn","rdt"],q:["def","act"],e:["cause","fix","pic"],s:["note"],n:["plan","x"],w:["type","cause","fix"],k:["name","prob","fix"]};
 const TR_TOP=["issue","support"];
-const TRC={ko:{},vi:{},en:{}};               // cache: TRC[lang][sourceLine] = translated line
+const TRC={ko:{},vi:{},en:{}};               // cache bản dịch AI (chuẩn): TRC[lang][sourceLine] = translated line
+const TRG={ko:{},vi:{},en:{}};               // cache bản dịch Google (dự phòng, bản cũ) — vẫn dùng tạm, AI dịch lại khi có
+let TR_AI=1;                                 // 0 = máy chủ chưa bật dịch AI → chỉ dùng Google
 const TRQ={pend:new Set(),act:new Set(),act:new Set(),fail:{},run:0,warned:false,saveT:null,applyT:null};
 const HAN=/[ᄀ-ᇿ㄰-㆏가-힯]/,HANg=/[ᄀ-ᇿ㄰-㆏가-힯]/g;
 const VIC=/[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i,VICg=/[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/gi;
@@ -1812,9 +1844,9 @@ const TR_GLO=[["thay liệu","자재 교체","material change"],["lỗi chương
   ["hết case","케이스 소진","out of cases"],["không đủ","부족","not enough"],["chất lượng","품질","quality"],["công đoạn trước","전공정","previous process"],["công đoạn","공정","process"],["sản xuất","생산","production"],
   ["tiêu chuẩn hóa","표준화","standardize"],["quy trình","프로세스","procedure"],["do ","원인: ","due to "],["chưa ổn định","불안정","unstable"],["điều chỉnh","조정","adjust"],["độ sáng","밝기","brightness"],["đầu hút","흡착 노즐","suction nozzle"],
   ["bám dính","부착","stuck"],["kiểm tra","점검","check"],["hoàn thành","완료","completed"],["chờ ký đơn","결재 대기","awaiting approval"],["đang chuẩn bị","준비 중","preparing"],["đang test","테스트 중","testing"],["tỉ lệ","비율","rate"],["cao","높음","high"],["mất","손실","lost"],["bộ nhớ","메모리","memory"],["đầy","가득 참","full"]];
-const trSave=()=>{clearTimeout(TRQ.saveT);TRQ.saveT=setTimeout(()=>{try{localStorage.setItem("assy-tr-cache-v2",JSON.stringify(TRC))}catch(e){}},800)};
-function trMerge(src){if(!src||typeof src!=="object")return;["ko","vi","en"].forEach(l=>{if(src[l]&&typeof src[l]==="object")Object.assign(TRC[l],src[l])})}
-function trTrim(){["ko","vi","en"].forEach(l=>{const k=Object.keys(TRC[l]);if(k.length>4000)k.slice(0,k.length-4000).forEach(x=>delete TRC[l][x])})}
+const trSave=()=>{clearTimeout(TRQ.saveT);TRQ.saveT=setTimeout(()=>{try{localStorage.setItem("assy-tr-cache-v3",JSON.stringify(TRC));localStorage.setItem("assy-tr-cache-v2",JSON.stringify(TRG))}catch(e){}},800)};
+function trMerge(src,into){into=into||TRC;if(!src||typeof src!=="object")return;["ko","vi","en"].forEach(l=>{if(src[l]&&typeof src[l]==="object")Object.assign(into[l],src[l])})}
+function trTrim(){[TRC,TRG].forEach(C=>["ko","vi","en"].forEach(l=>{const k=Object.keys(C[l]);if(k.length>4000)k.slice(0,k.length-4000).forEach(x=>delete C[l][x])}))}
 /* all-caps shop text translates badly → sentence case, keeping short codes (NG, PC, LD…) and anything with digits */
 function trPrep(s){let t=s;TR_PRE.forEach(([re,v])=>t=t.replace(re,v));
   const L=t.replace(/[^A-Za-zÀ-ỹ]/g,""),U=L.replace(/[^A-ZÀ-Ỹ]/g,"");
@@ -1839,19 +1871,33 @@ function trLine(line,tl){const lead=line.match(/^\s*/)[0],body=line.trim();if(!b
   if(bi){if(tl==="ko")return lead+bi.ko;if(tl==="vi")return lead+bi.vi;src=bi.vi}
   if(!trNeed(src,tl))return lead+src;
   const c=TRC[tl][src];if(c!==undefined)return lead+c;
-  const fk=tl+"\u0001"+src;
+  const g=TRG[tl][src],fk=tl+"\u0001"+src;
+  if(g!==undefined){if(TR_AI&&!(TRQ.fail[fk]&&Date.now()-TRQ.fail[fk]<600000))trQueue(tl,src);return lead+g}   // bản cũ hiện tạm, AI dịch lại
   if(TRQ.fail[fk]&&Date.now()-TRQ.fail[fk]<60000)return lead+trGlossary(src,tl);
   trQueue(tl,src);return undefined}
 function trText(o,tl){if(!o||!String(o).trim())return o;const out=[];
   for(const l of String(o).split("\n")){const r=trLine(l,tl);if(r===undefined)return null;out.push(r)}return out.join("\n")}
 async function trFetch(q,tl){return window.ASSY_TR.translate(q,'auto',tl)}
 function trQueue(tl,src){const k=tl+"\u0001"+src;if(TRQ.pend.has(k))return;TRQ.pend.add(k);trPump();trBtnUpd()}
+/* dịch AI trên máy chủ (/api/translate): cả lô, theo ngữ cảnh báo cáo xưởng lắp ráp + từ điển thuật ngữ */
+function trHints(srcs){const G=(window.ASSY_TR&&window.ASSY_TR.G)||[],low=srcs.join("\n").toLowerCase();
+  return G.filter(e=>[e[0],e[1]].some(col=>String(col).split("|").some(v=>v.length>1&&low.includes(v.toLowerCase())))).slice(0,40).map(e=>e[0].split("|")[0]+" = "+e[1].split("|")[0]+" = "+e[2])}
+async function trAI(tl,srcs){
+  if(!TR_AI||!/^https?:/.test(location.protocol))return null;
+  try{const r=await fetch("/api/translate",{method:"POST",cache:"no-store",headers:{"content-type":"application/json","x-app-token":(typeof SV!=="undefined"&&SV.token)||""},body:JSON.stringify({to:tl,texts:srcs,glossary:trHints(srcs)})});
+    if(r.status===503||r.status===404||r.status===405){TR_AI=0;return null}
+    if(!r.ok)return null;const j=await r.json();return j&&j.ok&&Array.isArray(j.out)?j.out:null}catch(e){return null}}
 function trPump(){
-  while(TRQ.run<4){const k=[...TRQ.pend].find(x=>!TRQ.act.has(x));if(!k)return;TRQ.act.add(k);TRQ.run++;
-    const[tl,src]=k.split("\u0001");
-    trFetch(trPrep(src),tl).then(t=>{TRC[tl][src]=t;trSave()})
-      .catch(()=>{TRQ.fail[k]=Date.now();if(!TRQ.warned){TRQ.warned=true;toast(T("trFail"),"err")}})
-      .finally(()=>{TRQ.pend.delete(k);TRQ.act.delete(k);TRQ.run--;trBtnUpd();cancelAnimationFrame(TRQ.applyT);TRQ.applyT=requestAnimationFrame(trApply);trPump()})}}
+  while(TRQ.run<3){const ks=[...TRQ.pend].filter(x=>!TRQ.act.has(x));if(!ks.length)return;
+    const tl=ks[0].split("\u0001")[0],batch=ks.filter(x=>x.split("\u0001")[0]===tl).slice(0,12);
+    batch.forEach(k=>TRQ.act.add(k));TRQ.run++;
+    const srcs=batch.map(k=>k.slice(tl.length+1));
+    trAI(tl,srcs).then(out=>{
+        const miss=[];srcs.forEach((s,i)=>{const t=out&&out[i];if(typeof t==="string"&&t.trim())TRC[tl][s]=t.trim();else miss.push(s)});
+        if(out)trSave();
+        return Promise.all(miss.map(s=>{if(TRG[tl][s]!==undefined){TRQ.fail[tl+"\u0001"+s]=Date.now();return null}
+          return trFetch(trPrep(s),tl).then(t=>{TRG[tl][s]=t;trSave()}).catch(()=>{TRQ.fail[tl+"\u0001"+s]=Date.now();if(!TRQ.warned){TRQ.warned=true;toast(T("trFail"),"err")}})}))})
+      .finally(()=>{batch.forEach(k=>{TRQ.pend.delete(k);TRQ.act.delete(k)});TRQ.run--;trBtnUpd();cancelAnimationFrame(TRQ.applyT);TRQ.applyT=requestAnimationFrame(trApply);trPump()})}}
 function trOrig(el){const d=el.dataset;if(d.top){const D=S.days[S.cur]||{};return String(D[d.top]??"")}
   const R=rows(d.s);return String((R&&R[+d.i]&&R[+d.i][d.k])??"")}
 /* paint every translatable element with the text for the current language */
@@ -1869,11 +1915,11 @@ ACT.trToggle=()=>{S.settings.autoTr=S.settings.autoTr===false;try{localStorage.s
 document.addEventListener("focusin",e=>{const el=e.target;if(el&&el.dataset&&el.dataset.tr!==undefined&&el.classList.contains("trd")){el.value=trOrig(el);el.classList.remove("trd");el.removeAttribute("title");if(el.tagName==="TEXTAREA")fitTA(el)}},true);
 document.addEventListener("focusout",e=>{const el=e.target;if(el&&el.dataset&&el.dataset.tr!==undefined)setTimeout(trApply,0)},true);
 /* hook into the existing render / calc / persist cycle */
-function trAbsorb(){if(S&&S.trc2&&S.trc2!==TRC)trMerge(S.trc2);if(S){S.trc2=TRC;delete S.trc}}
+function trAbsorb(){if(S&&S.trc3&&S.trc3!==TRC)trMerge(S.trc3,TRC);if(S&&S.trc2&&S.trc2!==TRG)trMerge(S.trc2,TRG);if(S){S.trc3=TRC;S.trc2=TRG;delete S.trc}}
 {const r0=render;render=function(){trAbsorb();r0();trApply()};
  const c0=calc;calc=function(){c0();trApply()};
- const p0=persist;persist=function(){trTrim();if(S){S.trc2=TRC;delete S.trc}p0()};}
-try{try{localStorage.removeItem("assy-tr-cache")}catch(e){}trMerge(JSON.parse(localStorage.getItem("assy-tr-cache-v2")||"null"))}catch(e){}
+ const p0=persist;persist=function(){trTrim();if(S){S.trc3=TRC;S.trc2=TRG;delete S.trc}p0()};}
+try{try{localStorage.removeItem("assy-tr-cache")}catch(e){}trMerge(JSON.parse(localStorage.getItem("assy-tr-cache-v2")||"null"),TRG);trMerge(JSON.parse(localStorage.getItem("assy-tr-cache-v3")||"null"),TRC)}catch(e){}
 
 /* sections with long content: vertical scroll inside each section, header + total stay visible */
 function scMark(){document.querySelectorAll("#app section.card .sc").forEach(sc=>{sc.classList.toggle("more",sc.scrollHeight-sc.clientHeight-sc.scrollTop>4);if(!sc._scb){sc._scb=1;sc.addEventListener("scroll",()=>sc.classList.toggle("more",sc.scrollHeight-sc.clientHeight-sc.scrollTop>4),{passive:true})}})}
