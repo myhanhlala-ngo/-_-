@@ -445,11 +445,11 @@ const GC=k=>`<td class="g c" data-c="${k}"></td>`;
 const aN=D=>Math.max(1,+D.a_n||1),mN=D=>Math.max(1,+D.m_n||2),aPl=(D,g)=>D[`a_${g}_plant`]||(g===1?"NOTE PC":"X1"),aCa=(D,g)=>D[`a_${g}_ca`]||"day",mDp=(D,g)=>D[`m_${g}_dept`]||(g===1?"X4":"X1");
 const delB=(t,g,n)=>n>1?`<button class="x" data-act="amDel" data-t="${t}" data-g="${g}" title="${T("delRow")}">×</button>`:"";
 function amHTML(D){
-  const th=l=>`<th>${T(l)}</th>`,NT=k=>`<td class="y"><input data-top="${k}" value="${esc(D[k])}"></td>`;
+  const th=l=>`<th>${T(l)}</th>`,NT=k=>`<td class="y"><input data-top="${k}" value="${esc(D[k])}" title="${esc(D[k])}"></td>`;
   const cg=w=>`<colgroup>${w.map(x=>`<col style="width:${x}%">`).join("")}</colgroup>`;
   const sel=(k,o,cur)=>`<select data-top="${k}">${o.map(([v,l])=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
   const an=aN(D),mn=mN(D);
-  let a=`<section class="card"><h2><span class="no">${SN.am}</span>${T("sAM")}</h2><div class="amw"><div><h3 class="amh">${T("sA")}</h3><div class="sc"><table style="table-layout:fixed">${cg([11,9,12,11,11,11,12,9,14])}<tr>${th("aShop")}${th("aCa")}${th("aItem")}${th("aTot")}${th("aWork")}${th("aLeave")}${th("aAbs")}${th("aRate")}${th("remark")}</tr>`;
+  let a=`<section class="card"><h2><span class="no">${SN.am}</span>${T("sAM")}</h2><div class="amw"><div><h3 class="amh">${T("sA")}</h3><div class="sc"><table style="table-layout:fixed">${cg([8,8,9,7.5,7.5,7.5,8.5,6,38])}<tr>${th("aShop")}${th("aCa")}${th("aItem")}${th("aTot")}${th("aWork")}${th("aLeave")}${th("aAbs")}${th("aRate")}${th("remark")}</tr>`;
   for(let g=0;g<an;g++){
     ["aReg","aOut","aX4"].forEach((l,i)=>{a+=`<tr>${i?"":`<td rowspan="4" class="y">${sel(`a_${g}_plant`,[["X1","X1"],["NOTE PC","NOTE PC"]],aPl(D,g))}</td><td rowspan="3" class="y">${sel(`a_${g}_ca`,[["day",T("aDay")],["night",T("aNight")]],aCa(D,g))}</td>`}<td>${T(l)}</td>${["tot","work","leave","abs"].map(c=>NI(D,`a_${g}_${i}_${c}`)).join("")}${GC(`a:${g}:${i}:rate`)}${NT(`a_${g}_${i}_note`)}</tr>`});
     a+=`<tr><td colspan="2" class="g c" data-c="a:${g}:lbl"></td>${["tot","work","leave","abs","rate"].map(c=>GC(`a:${g}:t:${c}`)).join("")}<td class="g c">${delB("a",g,an)}</td></tr>`}
@@ -934,8 +934,29 @@ async function actRestoreFile(file){const text=await file.text();let p=null;
   if(!await confirmBox(T("restoreQ2",{d:fmtStamp(p.exportedAt||nx.savedAt||Date.now())}),T("restore")))return;
   await snapshot("v_restore");await loadFiles(p.files);const k=keepSettings();S=nx;Object.assign(S.settings,k);tab="r";persist();render();toast(T("restored"),"ok")}
 async function actHistory(){const vs=((await DB.all("versions"))||[]).sort((a,b)=>b.at-a.at);
-  const r=await modal({title:T("histTitle"),body:`<div class="list">${vs.length?vs.map(v=>`<div class="li"><span>${ic("clock")}</span><div class="grow"><div class="t">${esc(fmtStamp(v.at))}</div><div class="d">${esc(T(v.label))} · ${esc(T("nDays",{n:v.nDays}))}</div></div><button class="mbtn sm" data-vid="${v.id}">${esc(T("restore"))}</button></div>`).join(""):`<div class="empty">${esc(T("histEmpty"))}</div>`}</div><div class="note">${esc(T("histNote"))}</div>`,
-    actions:[{v:"close",label:T("close")}],onMount:m=>m.querySelector(".list").addEventListener("click",e=>{const b=e.target.closest("[data-vid]");if(b)m._close("v:"+b.dataset.vid)})});
+  const L3=(k,v,e)=>lang==="ko"?k:lang==="vi"?v:e;
+  const svBox=SV.on?`<div style="font-weight:700;margin:2px 0 6px">☁ ${esc(L3("서버 기록 (모든 PC 공용 · 날짜별 최근 20개)","Lịch sử trên máy chủ (dùng chung mọi máy · 20 bản gần nhất mỗi ngày)","Server history (shared · last 20 per day)"))}</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><select id="svhDay" style="flex:1;padding:5px"><option value="">${esc(L3("최근 전체","Tất cả gần đây","All recent"))}</option></select></div>
+    <div class="list" id="svhList" style="max-height:260px;overflow:auto"><div class="empty">${esc(L3("불러오는 중…","Đang tải…","Loading…"))}</div></div>
+    <div style="font-weight:700;margin:14px 0 6px">💻 ${esc(L3("이 브라우저 기록","Lịch sử trên trình duyệt này","This browser"))}</div>`:"";
+  let svItems=[],svDel=[];
+  const drawSv=(m,day)=>{const el=m.querySelector("#svhList");if(!el)return;const del=new Set(svDel.map(x=>x.day));
+    const it=svItems.filter(x=>!x.empty&&(!day||x.day===day));
+    el.innerHTML=it.length?it.map(x=>`<div class="li"><span>${ic("clock")}</span><div class="grow"><div class="t">${esc(fmtDayLong(x.day))}${del.has(x.day)||!S.days[x.day]?` <b style="color:var(--rI)">· ${esc(L3("삭제됨","đã xóa","deleted"))}</b>`:""}</div><div class="d">${esc(L3("저장","Bản lưu lúc","Saved"))} ${esc(fmtStamp(x.saved_at))}${x.updated_by?" · "+esc(x.updated_by):""} · v${x.version} · ${esc(fmtSize(x.size||0))}</div></div><button class="mbtn sm" data-svid="${x.id}">${esc(T("restore"))}</button></div>`).join(""):`<div class="empty">${esc(L3("서버 기록이 없습니다","Chưa có bản nào trên máy chủ","No server versions"))}</div>`};
+  const r=await modal({title:T("histTitle"),wide:true,body:`${svBox}<div class="list">${vs.length?vs.map(v=>`<div class="li"><span>${ic("clock")}</span><div class="grow"><div class="t">${esc(fmtStamp(v.at))}</div><div class="d">${esc(T(v.label))} · ${esc(T("nDays",{n:v.nDays}))}</div></div><button class="mbtn sm" data-vid="${v.id}">${esc(T("restore"))}</button></div>`).join(""):`<div class="empty">${esc(T("histEmpty"))}</div>`}</div><div class="note">${esc(T("histNote"))}</div>`,
+    actions:[{v:"close",label:T("close")}],onMount:m=>{
+      m.querySelectorAll(".list").forEach(l=>l.addEventListener("click",e=>{const b=e.target.closest("[data-vid],[data-svid]");if(!b)return;m._close(b.dataset.svid?"s:"+b.dataset.svid:"v:"+b.dataset.vid)}));
+      if(SV.on)svFetch("/api/db/history?list=1",{},false).then(x=>x.json()).then(j=>{if(!j||!j.ok)throw 0;svItems=j.items||[];svDel=j.deleted||[];
+        const days=[...new Set(svItems.filter(x=>!x.empty).map(x=>x.day))].sort().reverse(),sel=m.querySelector("#svhDay");
+        sel.innerHTML+=days.map(d=>`<option value="${d}">${esc(fmtDayLong(d))}${!S.days[d]?" · "+esc(L3("삭제됨","đã xóa","deleted")):""}</option>`).join("");
+        if(S.days[S.cur]&&days.includes(S.cur))sel.value=S.cur; const dd=svDel.map(x=>x.day).find(d=>days.includes(d)); if(dd&&!S.days[dd])sel.value=dd;
+        sel.onchange=()=>drawSv(m,sel.value);drawSv(m,sel.value)}).catch(()=>{const el=m.querySelector("#svhList");if(el)el.innerHTML=`<div class="empty">${esc(L3("서버 기록을 불러오지 못했습니다 (서버 업데이트 필요)","Chưa đọc được lịch sử máy chủ (cần cập nhật máy chủ)","Could not load server history"))}</div>`})}});
+  if(r.v&&r.v.startsWith("s:")){
+    let it=null;try{const j=await(await svFetch("/api/db/history?id="+encodeURIComponent(r.v.slice(2)),{},false)).json();it=j&&j.ok?j.item:null}catch(e){}
+    if(!it||!it.data||typeof it.data!=="object"){toast(L3("복원할 데이터가 없습니다","Bản này không có dữ liệu","Empty version"),"err");return}
+    if(!await confirmBox(L3(`${it.day} 보고서를 ${fmtStamp(it.saved_at)} 버전으로 복원할까요?\n다른 날짜는 변경되지 않습니다.`,`Khôi phục báo cáo ngày ${fmtDayLong(it.day)} về bản lưu lúc ${fmtStamp(it.saved_at)}?\nCác ngày khác không bị ảnh hưởng.`,`Restore ${it.day} to ${fmtStamp(it.saved_at)}?`),T("restore")))return;
+    await snapshot("v_restore");S.days[it.day]=it.data;S.cur=it.day;tab="r";persist();render();
+    toast(L3("복원했습니다 · 서버에 저장 중","Đã khôi phục ngày "+fmtDayLong(it.day)+" · đang lưu lên máy chủ","Restored"),"ok");return}
   if(!r.v||!r.v.startsWith("v:"))return;const v=vs.find(x=>String(x.id)===r.v.slice(2));if(!v)return;
   if(!await confirmBox(T("restoreQ"),T("restore")))return;await snapshot("v_restore");const k=keepSettings();S=toV3(JSON.parse(v.data));Object.assign(S.settings,k);tab="r";persist();render();toast(T("restored"),"ok")}
 async function buildHtml(){const json=JSON.stringify(await buildPayload()).replace(/</g,"\\u003c");return SOURCE.replace(/(<script id="embedded-data" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+json+b)}
