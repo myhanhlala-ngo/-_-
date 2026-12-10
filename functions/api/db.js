@@ -25,6 +25,52 @@ const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // Three-way merge by field. Report rows carry stable _id values so array
 // edits never depend on their current visual/index position.
+
+// ===== Section locks (khóa từng mục) =====
+// A day may carry locks: { p|am|q|e|s|n|w|x : {by, at} }. A locked section's data is frozen
+// to the server copy, and a normal save can NEVER remove a lock: unlocking only happens through
+// /api/db/unlock with the approver PIN (UNLOCK_PIN). lockLog is append-only.
+const LOCK_KEYS = ["p", "am", "q", "e", "s", "n", "w", "x"];
+function lockFields(day, k) {
+  if (k === "am") return Object.keys(day || {}).filter(x => /^[am]_/.test(x));
+  if (k === "x") return ["issue", "support"];
+  return [k];
+}
+function enforceLocks(current, merged, hits, dayKey) {
+  const L = current && current.locks && typeof current.locks === "object" ? current.locks : null;
+  const log0 = current && Array.isArray(current.lockLog) ? current.lockLog : null;
+  if ((!L || !Object.keys(L).length) && !log0) return merged;
+  if (merged === undefined || merged === null) {
+    if (L && Object.keys(L).length) { hits.push(`days.${dayKey}.locked-delete`); return clone(current); }
+    return merged;
+  }
+  const out = clone(merged);
+  if (L && Object.keys(L).length) {
+    out.locks = out.locks && typeof out.locks === "object" ? out.locks : {};
+    for (const k of Object.keys(L)) {
+      if (!LOCK_KEYS.includes(k)) continue;
+      if (!out.locks[k] || out.locks[k].at !== L[k].at) { out.locks[k] = clone(L[k]); hits.push(`days.${dayKey}.lock-kept.${k}`); }
+      const fields = new Set([...lockFields(current, k), ...lockFields(out, k)]);
+      let changed = false;
+      for (const f of fields) {
+        if (!same(out[f], current[f])) changed = true;
+        if (current[f] === undefined) delete out[f]; else out[f] = clone(current[f]);
+      }
+      if (changed) hits.push(`days.${dayKey}.locked.${k}`);
+    }
+  }
+  if (log0) {                                   // nhật ký khóa: chỉ được thêm, không được xóa/sửa
+    const ids = new Set(log0.map(r => r && r._id));
+    const extra = (Array.isArray(out.lockLog) ? out.lockLog : []).filter(r => r && r._id && !ids.has(r._id));
+    out.lockLog = [...clone(log0), ...extra];
+  }
+  return out;
+}
+function newLocks(current, merged) {
+  const a = (current && current.locks) || {}, b = (merged && merged.locks) || {};
+  return Object.keys(b).filter(k => !a[k] || (a[k] && b[k] && a[k].at !== b[k].at));
+}
+
 function mergeThreeWay(base, current, desired, path, conflicts) {
   if (same(base, desired)) return clone(current);
   if (same(current, base)) return clone(desired);
@@ -308,6 +354,7 @@ async function saveState(db, body) {
   const allDays = new Set([...Object.keys(baseDays), ...Object.keys(currentDays), ...Object.keys(desiredDays)]);
   const conflicts = [];
   const dayWrites = [];
+  const lockHits = [];
 
   for (const day of allDays) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
@@ -347,7 +394,8 @@ async function saveState(db, body) {
       const rawCurrent = oldRow ? JSON.parse(oldJson) : undefined;
       const currentValue = rawCurrent === null ? undefined : rawCurrent;
       const attemptConflicts = [];
-      const mergedValue = mergeThreeWay(w.base, currentValue, w.value, `days.${w.day}`, attemptConflicts);
+      const mergedValue = enforceLocks(currentValue,
+        mergeThreeWay(w.base, currentValue, w.value, `days.${w.day}`, attemptConflicts), lockHits, w.day);
       dayConflictPaths = attemptConflicts;
 
       if (same(mergedValue, currentValue)) {
@@ -393,6 +441,13 @@ async function saveState(db, body) {
       }
       if (saved) {
         successfulWrites++;
+        // khóa mới → lưu "bản chốt" (scope 'lock', không bao giờ bị dọn)
+        if (newLocks(currentValue, mergedValue).length) {
+          try {
+            await db.prepare(`INSERT INTO report_history(scope,item_key,data_json,version,saved_at,updated_by) VALUES('lock',?,?,?,?,?)`)
+              .bind(w.day, nextJson, beforeVersion + 1, at, editor).run();
+          } catch (e) { }
+        }
         if (dayConflictPaths.length) conflicts.push(...dayConflictPaths);
       }
       // If another request won the compare-and-swap, retry against its new value.
